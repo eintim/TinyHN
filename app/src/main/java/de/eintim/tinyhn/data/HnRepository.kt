@@ -1,0 +1,60 @@
+package de.eintim.tinyhn.data
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
+class HnRepository(
+    private val api: HackerNewsApi = HackerNewsApi()
+) {
+    private var storyIds: List<Long> = emptyList()
+    private var loadedStories: MutableList<HnStory> = mutableListOf()
+    private var currentOffset = 0
+
+    suspend fun loadInitial(): Result<List<HnStory>> {
+        return try {
+            storyIds = api.getTopStoryIds()
+            loadedStories.clear()
+            currentOffset = 0
+            loadNextBatch()
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun loadMore(): Result<List<HnStory>> {
+        return loadNextBatch()
+    }
+
+    val hasMore: Boolean
+        get() = currentOffset < storyIds.size
+
+    private suspend fun loadNextBatch(): Result<List<HnStory>> = coroutineScope {
+        try {
+            val idsToLoad = storyIds
+                .drop(currentOffset)
+                .take(BATCH_SIZE)
+
+            if (idsToLoad.isEmpty()) {
+                return@coroutineScope Result.success(loadedStories.toList())
+            }
+
+            val newStories = idsToLoad
+                .map { id -> async { api.getStory(id) } }
+                .awaitAll()
+                .filterNotNull()
+                .filter { it.isValid }
+
+            loadedStories.addAll(newStories)
+            currentOffset += BATCH_SIZE
+
+            Result.success(loadedStories.toList())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    companion object {
+        private const val BATCH_SIZE = 15
+    }
+}
