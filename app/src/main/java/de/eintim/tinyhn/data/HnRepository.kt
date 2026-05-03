@@ -13,7 +13,7 @@ class HnRepository(
 
     suspend fun loadInitial(): Result<List<HnStory>> {
         return try {
-            storyIds = api.getTopStoryIds()
+            storyIds = api.getTopStoryIds().take(MAX_STORIES)
             loadedStories.clear()
             currentOffset = 0
             loadNextBatch()
@@ -48,7 +48,7 @@ class HnRepository(
                 .filter { it.isValid }
 
             loadedStories.addAll(newStories)
-            currentOffset += BATCH_SIZE
+            currentOffset += idsToLoad.size
 
             Result.success(loadedStories.toList())
         } catch (e: Exception) {
@@ -72,7 +72,8 @@ class HnRepository(
     }
 
     companion object {
-        private const val BATCH_SIZE = 15
+        private const val MAX_STORIES = 10
+        private const val BATCH_SIZE = MAX_STORIES
         private const val RANDOM_POOL_SIZE = 50
     }
 }
