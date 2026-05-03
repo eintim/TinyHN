@@ -6,5 +6,7 @@
     <string name="more">More</string>
     <string name="story_meta">%1$d pts · %2$s · %3$d comments</string>
     <string name="tile_label">TinyHN</string>
+    <string name="tile_story_meta">%1$d pts · %2$s</string>
+    <string name="tile_error">Could not load story</string>
     <string name="complication_label">TinyHN</string>
 </resources>

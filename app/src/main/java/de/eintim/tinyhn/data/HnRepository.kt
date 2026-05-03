@@ -54,7 +54,23 @@ class HnRepository(
         }
     }
 
+    suspend fun loadRandomTopStory(): Result<HnStory> {
+        return try {
+            val ids = api.getTopStoryIds().take(RANDOM_POOL_SIZE).shuffled()
+            for (id in ids) {
+                val story = api.getStory(id)
+                if (story != null && story.isValid) {
+                    return Result.success(story)
+                }
+            }
+            Result.failure(Exception("No valid story found"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     companion object {
         private const val BATCH_SIZE = 15
+        private const val RANDOM_POOL_SIZE = 50
     }
 }
