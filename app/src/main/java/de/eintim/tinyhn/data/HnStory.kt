@@ -13,8 +13,8 @@ data class HnStory(
     val url: String? = null,
     val type: String? = null,
     val deleted: Boolean = false,
-    val dead: Boolean = false
+    val dead: Boolean = false,
 ) {
     val isValid: Boolean
-        get() = !deleted && !dead && title != null && type == "story"
+        get() = (!deleted) && (!dead) && (title != null) && (type == "story")
 }

@@ -1,5 +1,8 @@
 package de.eintim.tinyhn.presentation
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,12 +16,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
@@ -37,9 +45,37 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.ui.tooling.preview.WearPreviewDevices
+import androidx.wear.remote.interactions.RemoteActivityHelper
+import com.google.common.util.concurrent.FutureCallback
+import com.google.common.util.concurrent.Futures
 import de.eintim.tinyhn.R
 import de.eintim.tinyhn.data.HnStory
 import de.eintim.tinyhn.presentation.theme.TinyHNTheme
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+
+private val remoteActivityExecutor: Executor = Executors.newSingleThreadExecutor()
+
+private fun Context.openBrowseUrlOnPhone(url: String) {
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        data = Uri.parse(url)
+        addCategory(Intent.CATEGORY_BROWSABLE)
+    }
+    val helper = RemoteActivityHelper(this, remoteActivityExecutor)
+    try {
+        Futures.addCallback(
+            helper.startRemoteActivity(intent, null),
+            object : FutureCallback<Void> {
+                override fun onSuccess(result: Void?) {}
+
+                override fun onFailure(t: Throwable) {}
+            },
+            ContextCompat.getMainExecutor(this)
+        )
+    } catch (_: IllegalArgumentException) {
+        // Intent did not meet RemoteActivityHelper requirements.
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,21 +89,31 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun TinyHNApp(viewModel: TopStoriesViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsState()
+    var selectedStory by remember { mutableStateOf<HnStory?>(null) }
 
     TinyHNTheme {
         AppScaffold {
-            when (val state = uiState) {
-                is TopStoriesUiState.Loading -> LoadingScreen()
-                is TopStoriesUiState.Error -> ErrorScreen(
-                    message = state.message,
-                    onRetry = viewModel::loadStories
+            val story = selectedStory
+            if (story != null) {
+                StoryDetailScreen(
+                    story = story,
+                    onBack = { selectedStory = null }
                 )
-                is TopStoriesUiState.Success -> StoriesScreen(
-                    stories = state.stories,
-                    isLoadingMore = state.isLoadingMore,
-                    hasMore = state.hasMore,
-                    onLoadMore = viewModel::loadMore
-                )
+            } else {
+                when (val state = uiState) {
+                    is TopStoriesUiState.Loading -> LoadingScreen()
+                    is TopStoriesUiState.Error -> ErrorScreen(
+                        message = state.message,
+                        onRetry = viewModel::loadStories
+                    )
+                    is TopStoriesUiState.Success -> StoriesScreen(
+                        stories = state.stories,
+                        isLoadingMore = state.isLoadingMore,
+                        hasMore = state.hasMore,
+                        onLoadMore = viewModel::loadMore,
+                        onStoryClick = { selectedStory = it }
+                    )
+                }
             }
         }
     }
@@ -124,7 +170,8 @@ fun StoriesScreen(
     stories: List<HnStory>,
     isLoadingMore: Boolean,
     hasMore: Boolean,
-    onLoadMore: () -> Unit
+    onLoadMore: () -> Unit,
+    onStoryClick: (HnStory) -> Unit
 ) {
     val listState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
@@ -166,6 +213,7 @@ fun StoriesScreen(
             items(stories, key = { it.id }) { story ->
                 StoryCard(
                     story = story,
+                    onClick = { onStoryClick(story) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .transformedHeight(this, transformationSpec),
@@ -179,11 +227,12 @@ fun StoriesScreen(
 @Composable
 fun StoryCard(
     story: HnStory,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
     transformation: SurfaceTransformation
 ) {
     Card(
-        onClick = { },
+        onClick = onClick,
         modifier = modifier,
         transformation = transformation
     ) {
@@ -209,6 +258,95 @@ fun StoryCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+fun StoryDetailScreen(
+    story: HnStory,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val listState = rememberTransformingLazyColumnState()
+    val transformationSpec = rememberTransformationSpec()
+
+    ScreenScaffold(
+        scrollState = listState,
+        edgeButton = {
+            EdgeButton(
+                onClick = onBack,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            ) {
+                Text(stringResource(R.string.back))
+            }
+        }
+    ) { contentPadding ->
+        TransformingLazyColumn(
+            contentPadding = contentPadding,
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                ListHeader(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec),
+                    transformation = SurfaceTransformation(transformationSpec)
+                ) {
+                    Text(
+                        text = story.title ?: "",
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            item {
+                Text(
+                    text = stringResource(
+                        R.string.story_meta,
+                        story.score,
+                        story.by ?: "unknown",
+                        story.descendants
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            val articleUrl = story.url
+            if (articleUrl != null) {
+                item {
+                    Button(
+                        onClick = { context.openBrowseUrlOnPhone(articleUrl) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    ) {
+                        Text(stringResource(R.string.open_article))
+                    }
+                }
+            }
+            item {
+                Button(
+                    onClick = {
+                        val url = "https://news.ycombinator.com/item?id=${story.id}"
+                        context.openBrowseUrlOnPhone(url)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                ) {
+                    Text(stringResource(R.string.open_comments))
+                }
+            }
         }
     }
 }
@@ -246,7 +384,30 @@ fun StoriesPreview() {
                 stories = sampleStories,
                 isLoadingMore = false,
                 hasMore = true,
-                onLoadMore = {}
+                onLoadMore = {},
+                onStoryClick = {}
+            )
+        }
+    }
+}
+
+@WearPreviewDevices
+@Composable
+fun StoryDetailPreview() {
+    val sampleStory = HnStory(
+        id = 12345,
+        title = "Show HN: A cool new project with a long title",
+        by = "user123",
+        score = 142,
+        descendants = 45,
+        url = "https://example.com",
+        type = "story"
+    )
+    TinyHNTheme {
+        AppScaffold {
+            StoryDetailScreen(
+                story = sampleStory,
+                onBack = {}
             )
         }
     }

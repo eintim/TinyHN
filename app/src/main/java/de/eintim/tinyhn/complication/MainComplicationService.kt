@@ -21,7 +21,7 @@ class MainComplicationService : SuspendingComplicationDataSourceService() {
     }
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData {
-        return when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
+        return when (Calendar.getInstance()[Calendar.DAY_OF_WEEK]) {
             Calendar.SUNDAY -> createComplicationData("Sun", "Sunday")
             Calendar.MONDAY -> createComplicationData("Mon", "Monday")
             Calendar.TUESDAY -> createComplicationData("Tue", "Tuesday")
@@ -36,6 +36,6 @@ class MainComplicationService : SuspendingComplicationDataSourceService() {
     private fun createComplicationData(text: String, contentDescription: String) =
         ShortTextComplicationData.Builder(
             text = PlainComplicationText.Builder(text).build(),
-            contentDescription = PlainComplicationText.Builder(contentDescription).build()
+            contentDescription = PlainComplicationText.Builder(contentDescription).build(),
         ).build()
 }

@@ -5,7 +5,7 @@ import androidx.wear.compose.material3.MaterialTheme
 
 @Composable
 fun TinyHNTheme(
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     /**
      * Empty theme to customize for your app.

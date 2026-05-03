@@ -14,13 +14,13 @@ sealed class TopStoriesUiState {
     data class Success(
         val stories: List<HnStory>,
         val isLoadingMore: Boolean = false,
-        val hasMore: Boolean = true
+        val hasMore: Boolean = true,
     ) : TopStoriesUiState()
     data class Error(val message: String) : TopStoriesUiState()
 }
 
 class TopStoriesViewModel(
-    private val repository: HnRepository = HnRepository()
+    private val repository: HnRepository = HnRepository(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<TopStoriesUiState>(TopStoriesUiState.Loading)
@@ -50,7 +50,7 @@ class TopStoriesViewModel(
 
     fun loadMore() {
         val currentState = _uiState.value
-        if (currentState !is TopStoriesUiState.Success || currentState.isLoadingMore) return
+        if ((currentState !is TopStoriesUiState.Success) || currentState.isLoadingMore) return
 
         viewModelScope.launch {
             _uiState.value = currentState.copy(isLoadingMore = true)
